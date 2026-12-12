@@ -117,16 +117,12 @@ def test_outcome_guard_refuses_a_damaged_edit(tmp_path: Path) -> None:
 
 
 def renovate_writes_uv_exceptions(tarball: bytes) -> bool:
-    """True once Renovate's compiled pep621 manager handles vulnerability alerts.
-
-    That is how Renovate wrote the pnpm equivalent (PR #40020): npm/artifacts.js
-    reads `isVulnerabilityAlert` to add minimumReleaseAgeExclude entries.
-    """
+    """Flag the uv exception setting for review when it appears in the manager."""
     with tarfile.open(fileobj=io.BytesIO(tarball)) as tar:
         for member in tar.getmembers():
             if re.fullmatch(r"package/dist/modules/manager/pep621/.*\.js", member.name):
                 handle = tar.extractfile(member)
-                if handle and b"isVulnerabilityAlert" in handle.read():
+                if handle and b"exclude-newer-package" in handle.read():
                     return True
     return False
 
@@ -143,7 +139,13 @@ def _tarball(files: dict[str, bytes]) -> bytes:
 
 def test_expiry_signal_fires_on_a_renovate_that_has_the_feature() -> None:
     uv_js = "package/dist/modules/manager/pep621/processors/uv.js"
-    assert renovate_writes_uv_exceptions(_tarball({uv_js: b"if (u.isVulnerabilityAlert) {}"}))
+    assert renovate_writes_uv_exceptions(
+        _tarball({uv_js: b'uv["exclude-newer-package"] = entries;'})
+    )
+    # Renovate 45 uses this flag to pin upgrades without changing the cooldown.
+    assert not renovate_writes_uv_exceptions(
+        _tarball({uv_js: b"if (dep.isVulnerabilityAlert) deps.push(pinnedUpgrade(dep));"})
+    )
     assert not renovate_writes_uv_exceptions(_tarball({uv_js: b"const cmd = 'uv lock';"}))
 
 
@@ -152,8 +154,8 @@ def test_renovate_still_lacks_uv_security_exceptions() -> None:
 
     Tracked in https://github.com/martinfrancois/guideprint/issues/40.
 
-    When this fails, the Renovate version pinned in ci.yml writes uv cooldown
-    exceptions into its own security pull requests. Confirm on a security PR,
+    When this fails, the Renovate version pinned in ci.yml mentions the uv
+    exception setting. Confirm it writes the exceptions on a security PR,
     then delete tools/uv_cooldown.py, its workflows and this test.
     """
     ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
@@ -164,6 +166,6 @@ def test_renovate_still_lacks_uv_security_exceptions() -> None:
     with urllib.request.urlopen(url, timeout=60) as response:
         tarball = response.read()
     assert not renovate_writes_uv_exceptions(tarball), (
-        f"Renovate {version} handles vulnerability alerts in its uv manager. "
-        "Remove the uv cooldown workaround, see this test's docstring."
+        f"Renovate {version} mentions uv cooldown exceptions. "
+        "Check a security PR before removing the workaround."
     )
