@@ -32,7 +32,7 @@ dev = [
   "pikepdf==10.18.4",
   "pymupdf==2.2",
   "pytest==9.2.0",
-  "ruff==0.17.7",
+  "ruff==0.17.8",
   "types-pyyaml==6.0.12.20261217",
 ]
 
