@@ -169,3 +169,33 @@ def test_renovate_still_lacks_uv_security_exceptions() -> None:
         f"Renovate {version} mentions uv cooldown exceptions. "
         "Check a security PR before removing the workaround."
     )
+
+
+def test_prune_now_position(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[datetime] = []
+
+    def record(path: Path, now: datetime) -> list[str]:
+        seen.append(now)
+        return []
+
+    monkeypatch.setattr(uc, "prune", record)
+    stamp = "2026-10-12T00:00:00Z"
+    assert uc.main(["prune", "--now", stamp]) == 0
+    assert uc.main(["--now", stamp, "prune"]) == 0
+    assert seen == [datetime.fromisoformat(stamp)] * 2
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["prune", "--now", "2026-10-12"],
+        ["exempt", "a"],
+        ["exempt", "a=="],
+        ["exempt", "==1"],
+        ["exempt", "a>=1"],
+    ],
+)
+def test_invalid_cli_input(args: list[str]) -> None:
+    with pytest.raises(SystemExit) as exc:
+        uc.main(args)
+    assert exc.value.code == 2

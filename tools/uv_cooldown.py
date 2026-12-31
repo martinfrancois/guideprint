@@ -280,12 +280,25 @@ def main(argv: list[str] | None = None) -> int:
     add = sub.add_parser("exempt")
     add.add_argument("requirements", nargs="+")
     add.add_argument("--reason", default="security fix")
-    sub.add_parser("prune")
+    remove = sub.add_parser("prune")
+    for command in (add, remove):
+        command.add_argument("--now", type=datetime.fromisoformat, default=argparse.SUPPRESS)
     same = sub.add_parser("same-versions")
     same.add_argument("old", type=Path)
     same.add_argument("new", type=Path)
     args = parser.parse_args(argv)
     now = args.now or datetime.now(UTC)
+    if now.utcoffset() is None:
+        parser.error("--now requires a UTC offset or Z")
+    if args.command == "exempt":
+        for spec in args.requirements:
+            parts = spec.split("==")
+            if (
+                len(parts) != 2
+                or not all(parts)
+                or any(c in spec.replace("==", "", 1) for c in "=<>!~ ")
+            ):
+                parser.error("exempt requires name==version")
 
     if args.command == "changed-pins":
         base = tomllib.loads(args.base.read_text())
