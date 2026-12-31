@@ -455,3 +455,11 @@ def test_cli_rejects_unknown_input(tmp_path: Path) -> None:
 def test_slugify() -> None:
     assert slugify("Range guide 2021") == "Range-guide-2021"
     assert slugify("  ///  ") == "note"
+
+
+def test_uppercase_pdf_file(example_zip: Path, tmp_path: Path) -> None:
+    target = tmp_path / "Guide.PDF"
+    assert main([str(example_zip), "-o", str(target), "--variant", "print"]) == 0
+    assert not target.exists()
+    assert (tmp_path / "Guide-print.PDF").is_file()
+    assert not (tmp_path / "Guide-digital.PDF").exists()

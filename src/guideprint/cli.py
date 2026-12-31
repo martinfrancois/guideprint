@@ -137,7 +137,9 @@ def main(argv: list[str] | None = None) -> int:
             if not notes:
                 print(f"no note titled {args.note!r}", file=sys.stderr)
                 return 2
-        single_file = len(notes) == 1 and args.output is not None and args.output.suffix == ".pdf"
+        single_file = (
+            len(notes) == 1 and args.output is not None and args.output.suffix.lower() == ".pdf"
+        )
         used_slugs: set[str] = set()
         for index, note in enumerate(notes):
             slug = _unique_slug(_title_of(note.path), used_slugs)
