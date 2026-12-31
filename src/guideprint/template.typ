@@ -60,7 +60,16 @@
   above: 0.5em,
   below: 0.65em,
   width: 100%,
-  layout(size => image(path, width: calc.min(target, size.width, max-height * aspect))),
+  layout(size => {
+    // Typst can measure pictures that Pillow cannot inspect, such as SVGs.
+    let (width, ratio) = if target == auto or aspect == auto {
+      let natural = measure(image(path))
+      (natural.width, natural.width / natural.height)
+    } else {
+      (target, aspect)
+    }
+    image(path, width: calc.min(width, size.width, max-height * ratio))
+  }),
 )
 
 // Content that is kept on one page when it fits there, which may leave the

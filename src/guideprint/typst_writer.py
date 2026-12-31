@@ -241,7 +241,7 @@ class _Writer:
             return f"#missing({typst_string(figure.name)})"
         path = typst_string(figure.typst_path)
         if figure.target_mm is None or figure.aspect is None:
-            return f"#fig({path}, 100%, 1e9, {mm(self._max_height)})"
+            return f"#fig({path}, auto, auto, {mm(self._max_height)})"
         return f"#fig({path}, {mm(figure.target_mm)}, {figure.aspect:.4f}, {mm(self._max_height)})"
 
     def inlines(self, nodes: list[Inline], *, nowrap: bool = False) -> str:

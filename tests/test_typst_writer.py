@@ -17,6 +17,8 @@ def _write(blocks: list) -> str:  # type: ignore[type-arg]
     def resolve(image: Image) -> Figure | MissingFigure:
         if image.path == "missing.png":
             return MissingFigure("missing.png")
+        if image.path.endswith(".svg"):
+            return Figure(f"attachments/{image.path}", None, None)
         barcode = image.path.startswith("barcode")
         return Figure(f"attachments/{image.path}", 33.5, 2.8, barcode=barcode)
 
@@ -43,6 +45,11 @@ def test_caption_and_picture_are_one_unbreakable_group() -> None:
         '#keep[\n#"Open the cover:"\n\n#fig("attachments/photo.jpg", 33.50mm, 2.8000, 170.00mm)\n]'
     )
     assert expected in out
+
+
+def test_unknown_image_size_is_left_to_typst() -> None:
+    out = _write([Image("diagram.svg")])
+    assert '#fig("attachments/diagram.svg", auto, auto, 170.00mm)' in out
 
 
 def test_paragraph_before_list_sticks_to_it() -> None:

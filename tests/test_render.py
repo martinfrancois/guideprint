@@ -75,6 +75,32 @@ def test_example_screenshots_print_at_natural_size(example_dir: Path, tmp_path: 
     assert placed[(902, 1388)] == pytest.approx(capped_mm, abs=0.1)
 
 
+@pytest.mark.parametrize(
+    ("width", "height", "expected_width_mm"),
+    [
+        (200, 100, 200 / 96 * 25.4),  # Natural size.
+        (1200, 200, 210 - 2 * RenderOptions().margin_mm),  # Column width.
+        (200, 1200, RenderOptions().max_image_height_mm / 6),  # Height cap.
+    ],
+)
+def test_svg_respects_column_and_height_limits(
+    tmp_path: Path, width: int, height: int, expected_width_mm: float
+) -> None:
+    note = write_note(tmp_path, "# Guide\n\n![diagram](<./attachments/diagram.svg>)\n", {})
+    (tmp_path / "attachments" / "diagram.svg").write_text(
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}">'
+        f'<rect width="{width}" height="{height}"/></svg>',
+        encoding="utf-8",
+    )
+    pdf = render_note(Note(note), tmp_path / "out.pdf", RenderOptions(), build_dir=tmp_path / "b")
+    with pymupdf.open(pdf) as doc:
+        # The SVG rectangle is a vector drawing, not a raster image.
+        [drawing] = doc[0].get_drawings()
+        rect = drawing["rect"]
+        assert rect.width / PT_PER_MM == pytest.approx(expected_width_mm, abs=0.1)
+        assert rect.height / PT_PER_MM == pytest.approx(expected_width_mm * height / width, abs=0.1)
+
+
 def test_caption_and_picture_share_a_page(tmp_path: Path) -> None:
     filler = "\n\n".join(
         f"{n}. Filler step number {n} with enough words to fill a line." for n in range(1, 40)
