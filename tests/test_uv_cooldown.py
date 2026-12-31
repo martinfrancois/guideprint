@@ -89,7 +89,8 @@ def test_changed_pins_reports_only_moved_pins() -> None:
 
 def test_exempt_and_prune_end_to_end(tmp_path: Path) -> None:
     path = tmp_path / "pyproject.toml"
-    path.write_text(BASE)
+    original = "# Atualização — café ☕\n" + BASE
+    path.write_text(original, encoding="utf-8")
     young = [datetime(2026, 10, 9, 19, 47, 29, tzinfo=UTC)]
     old = [datetime(2026, 9, 1, tzinfo=UTC)]
     times = {"ruff": young, "pytest": old}
@@ -100,7 +101,7 @@ def test_exempt_and_prune_end_to_end(tmp_path: Path) -> None:
     assert uc.exempt(path, ["ruff==0.17.0", "pytest==9.1.1"], NOW, lookup, "fix") == ["ruff"]
     assert uc.prune(path, NOW) == []
     assert uc.prune(path, NOW + timedelta(days=5)) == ["ruff"]
-    assert path.read_text() == BASE
+    assert path.read_text(encoding="utf-8") == original
 
 
 def test_outcome_guard_refuses_a_damaged_edit(tmp_path: Path) -> None:
@@ -158,7 +159,7 @@ def test_renovate_still_lacks_uv_security_exceptions() -> None:
     exception setting. Confirm it writes the exceptions on a security PR,
     then delete tools/uv_cooldown.py, its workflows and this test.
     """
-    ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
+    ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
     match = re.search(r"--package renovate@(\d+\.\d+\.\d+)", ci)
     assert match, "ci.yml no longer pins renovate; point this test at the new pin"
     version = match.group(1)

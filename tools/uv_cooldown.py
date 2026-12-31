@@ -247,7 +247,7 @@ def exempt(
     upload_times: Callable[[str, str], list[datetime]],
     reason: str,
 ) -> list[str]:
-    text = path.read_text()
+    text = path.read_text(encoding="utf-8")
     data = tomllib.loads(text)
     period = cooldown(data)
     before = entries(data)
@@ -265,12 +265,12 @@ def exempt(
         return []
     edited = add_entries(text, new)
     assert_entries(edited, {**before, **{n: c for n, (c, _) in new.items()}})
-    path.write_text(edited)
+    path.write_text(edited, encoding="utf-8")
     return sorted(new)
 
 
 def prune(path: Path, now: datetime) -> list[str]:
-    text = path.read_text()
+    text = path.read_text(encoding="utf-8")
     data = tomllib.loads(text)
     before = entries(data)
     doomed = matured(before, cooldown(data), now)
@@ -278,7 +278,7 @@ def prune(path: Path, now: datetime) -> list[str]:
         return []
     edited = remove_entries(text, doomed)
     assert_entries(edited, {n: c for n, c in before.items() if n not in doomed})
-    path.write_text(edited)
+    path.write_text(edited, encoding="utf-8")
     return doomed
 
 
@@ -310,8 +310,8 @@ def main(argv: list[str] | None = None) -> int:
                 parser.error(f"exempt requires name==version, not {spec!r}")
 
     if args.command == "changed-pins":
-        base = tomllib.loads(args.base.read_text())
-        head = tomllib.loads(args.pyproject.read_text())
+        base = tomllib.loads(args.base.read_text(encoding="utf-8"))
+        head = tomllib.loads(args.pyproject.read_text(encoding="utf-8"))
         for name, version in sorted(changed_pins(base, head).items()):
             print(f"{name}=={version}")
     elif args.command == "exempt":
@@ -321,8 +321,8 @@ def main(argv: list[str] | None = None) -> int:
         for name in prune(args.pyproject, now):
             print(name)
     elif args.command == "same-versions":
-        old = locked_versions(tomllib.loads(args.old.read_text()))
-        new = locked_versions(tomllib.loads(args.new.read_text()))
+        old = locked_versions(tomllib.loads(args.old.read_text(encoding="utf-8")))
+        new = locked_versions(tomllib.loads(args.new.read_text(encoding="utf-8")))
         if old != new:
             print(
                 f"versions changed: removed {sorted(old - new)}, added {sorted(new - old)}",
