@@ -4,6 +4,7 @@ from pathlib import Path
 import pikepdf
 import pymupdf
 import pytest
+from PIL import ExifTags, Image
 
 from guideprint.cli import main, slugify
 from guideprint.export import Note, load_export
@@ -317,6 +318,18 @@ def test_converting_bmp_preserves_same_stem_png_in_pdf(tmp_path: Path) -> None:
         (320, 300),
         (400, 300),
     ]
+
+
+def test_exif_rotated_photo_respects_height_cap(tmp_path: Path) -> None:
+    note = write_note(tmp_path, "# Guide\n\n![photo](<./attachments/phone.jpg>)\n", {})
+    exif = Image.Exif()
+    exif[ExifTags.Base.Orientation] = 6
+    synthetic_screenshot(1200, 600).save(tmp_path / "attachments" / "phone.jpg", exif=exif)
+    options = RenderOptions()
+    pdf = render_note(Note(note), tmp_path / "out.pdf", options, build_dir=tmp_path / "b")
+    [(_, _, width, height)] = [img for page in _images_by_page(pdf) for img in page]
+    assert height == pytest.approx(options.max_image_height_mm, abs=0.1)
+    assert width == pytest.approx(options.max_image_height_mm / 2, abs=0.1)
 
 
 def test_digital_variant_has_one_page_per_part(example_dir: Path, tmp_path: Path) -> None:
