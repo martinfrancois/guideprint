@@ -13,6 +13,7 @@ import typst
 
 from guideprint.export import Note
 from guideprint.images import (
+    TYPST_IMAGE_SUFFIXES,
     ImageInfo,
     ensure_typst_readable,
     inspect_image,
@@ -104,6 +105,7 @@ class _FigureResolver:
         self._build_dir = build_dir
         self._options = options
         self._cache: dict[str, Figure | MissingFigure] = {}
+        self._staged_names: set[str] = set()
 
     def resolve(self, image: Image) -> Figure | MissingFigure:
         if image.path not in self._cache:
@@ -116,10 +118,7 @@ class _FigureResolver:
         if not source.is_file() or not source.is_relative_to(self._note.directory.resolve()):
             log.warning("%s: attachment not found", image.path)
             return MissingFigure(relative.name)
-        target = self._build_dir / "attachments" / relative.name
-        if target.exists() and target.read_bytes() != source.read_bytes():
-            target = target.with_stem(f"{target.stem}-{abs(hash(image.path)) % 10_000:04d}")
-        written = ensure_typst_readable(source, target)
+        written = self._stage(source, relative.name)
         typst_path = written.relative_to(self._build_dir).as_posix()
         info = inspect_image(written)
         if info is None:
@@ -127,6 +126,22 @@ class _FigureResolver:
             return Figure(typst_path, None, None)
         width = self._target_width(info, relative.name)
         return Figure(typst_path, width, info.aspect, barcode=info.barcode)
+
+    def _stage(self, source: Path, name: str) -> Path:
+        # Only names used by this render count, even when reusing a build directory.
+        original = self._build_dir / "attachments" / name
+        target = original
+        convert = source.suffix.lower() not in TYPST_IMAGE_SUFFIXES
+        number = 2
+        # A failed conversion falls back to copying the file under its original suffix.
+        while target.name.casefold() in self._staged_names or (
+            convert and target.with_suffix(".png").name.casefold() in self._staged_names
+        ):
+            target = original.with_stem(f"{original.stem}-{number}")
+            number += 1
+        written = ensure_typst_readable(source, target)
+        self._staged_names.add(written.name.casefold())
+        return written
 
     def _target_width(self, info: ImageInfo, name: str) -> float:
         if info.barcode:

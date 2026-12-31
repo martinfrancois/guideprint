@@ -262,6 +262,37 @@ def test_missing_attachment_still_builds(tmp_path: Path) -> None:
     assert "missing image: gone.png" in _page_texts(pdf)[0]
 
 
+def test_same_basename_has_stable_attachment_paths(tmp_path: Path) -> None:
+    markdown = "# Guide\n\n![first](<./a/img.png>)\n\n![second](<./b/img.png>)\n"
+    note = write_note(tmp_path / "note", markdown, {})
+    for folder, width in (("a", 320), ("b", 400)):
+        directory = note.parent / folder
+        directory.mkdir()
+        synthetic_screenshot(width).save(directory / "img.png")
+
+    build = tmp_path / "build"
+    sources = []
+    for _ in range(2):
+        render_note(Note(note), tmp_path / "out.pdf", RenderOptions(), build_dir=build)
+        sources.append((build / "main.typ").read_text(encoding="utf-8"))
+    assert sources[0] == sources[1]
+    assert "attachments/img.png" in sources[0]
+    assert "attachments/img-2.png" in sources[0]
+
+
+def test_converting_bmp_preserves_same_stem_png_in_pdf(tmp_path: Path) -> None:
+    markdown = (
+        "# Guide\n\n![first](<./attachments/photo.png>)\n\n![second](<./attachments/photo.bmp>)\n"
+    )
+    images = {"photo.png": synthetic_screenshot(320), "photo.bmp": synthetic_screenshot(400)}
+    note = write_note(tmp_path / "note", markdown, images)
+    pdf = render_note(Note(note), tmp_path / "out.pdf", RenderOptions(), build_dir=tmp_path / "b")
+    assert sorted(img[:2] for page in _images_by_page(pdf) for img in page) == [
+        (320, 300),
+        (400, 300),
+    ]
+
+
 def test_digital_variant_has_one_page_per_part(example_dir: Path, tmp_path: Path) -> None:
     note = load_export(example_dir, tmp_path)[0]
     options = RenderOptions(digital=True)
