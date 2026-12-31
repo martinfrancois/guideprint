@@ -138,14 +138,12 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"no note titled {args.note!r}", file=sys.stderr)
                 return 2
         single_file = len(notes) == 1 and args.output is not None and args.output.suffix == ".pdf"
+        used_slugs: set[str] = set()
         for index, note in enumerate(notes):
-            title = _title_of(note.path)
-            if single_file:
-                output = args.output
-            else:
-                output = (args.output or Path.cwd()) / f"{slugify(title)}.pdf"
+            slug = _unique_slug(_title_of(note.path), used_slugs)
+            output = args.output if single_file else (args.output or Path.cwd()) / f"{slug}.pdf"
             build_root = args.keep_build or workdir / "build"
-            build_dir = build_root / slugify(title) if len(notes) > 1 else build_root
+            build_dir = build_root / slug if len(notes) > 1 else build_root
             for variant in VARIANTS[args.variant]:
                 target = _with_suffix(output, f"-{variant}")
                 variant_options = dataclasses.replace(options, digital=variant == "digital")
@@ -172,6 +170,18 @@ def _title_of(path: Path) -> str:
 def slugify(title: str) -> str:
     slug = re.sub(r"[^\w.-]+", "-", title, flags=re.UNICODE).strip("-.")
     return slug or "note"
+
+
+def _unique_slug(title: str, used: set[str]) -> str:
+    """Reserve a name for this export, including on case-insensitive filesystems."""
+    base = slugify(title)
+    slug = base
+    suffix = 2
+    while slug.casefold() in used:
+        slug = f"{base}-{suffix}"
+        suffix += 1
+    used.add(slug.casefold())
+    return slug
 
 
 if __name__ == "__main__":

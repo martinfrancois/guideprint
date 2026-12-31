@@ -307,6 +307,24 @@ def test_cli_writes_one_pdf_per_note_into_a_directory(tmp_path: Path) -> None:
     ]
 
 
+def test_cli_keeps_both_variants_and_sources_for_colliding_titles(tmp_path: Path) -> None:
+    export = tmp_path / "export"
+    write_note(export / "a", '---\ntitle: "Setup?"\n---\n\nAlpha\n', {})
+    write_note(export / "b", "---\ntitle: Setup-2\n---\n\nBravo\n", {})
+    write_note(export / "c", '---\ntitle: "Setup!"\n---\n\nCharlie\n', {})
+    write_note(export / "d", "---\ntitle: setup\n---\n\nDelta\n", {})
+    out = tmp_path / "pdfs"
+    build = tmp_path / "build"
+    assert main([str(export), "-o", str(out), "--keep-build", str(build)]) == 0
+
+    expected = {"Setup": "Alpha", "Setup-2": "Bravo", "Setup-3": "Charlie", "setup-4": "Delta"}
+    for slug, text in expected.items():
+        for variant in ("print", "digital"):
+            assert text in "".join(_page_texts(out / f"{slug}-{variant}.pdf"))
+            source = build / slug / variant / "main.typ"
+            assert text in source.read_text(encoding="utf-8")
+
+
 @pytest.mark.parametrize(
     ("flag", "value"),
     [
