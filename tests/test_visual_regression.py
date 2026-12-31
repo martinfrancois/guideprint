@@ -61,3 +61,24 @@ def test_check_fails_without_a_baseline(
     monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
     assert vr.command_check() == 1
     assert 'See README, "Visual regression".' in capsys.readouterr().out
+
+
+def test_contact_sheet_preserves_page_proportions(tmp_path: Path) -> None:
+    from PIL import Image
+
+    files = []
+    for i, height in enumerate([10, 40, 20]):
+        path = tmp_path / f"{i}.png"
+        Image.new("RGB", (20, height), "black").save(path)
+        files.append(path)
+    output = tmp_path / "sheet.png"
+    vr.write_contact_sheet(files, output, columns=2, cell_width=10)
+    with Image.open(output) as sheet:
+        assert sheet.size == (44, 54)
+        assert sheet.getpixel((8, 12)) == (0, 0, 0)
+        assert sheet.getpixel((8, 13)) == (221, 221, 221)
+        assert sheet.getpixel((26, 27)) == (0, 0, 0)
+        assert sheet.getpixel((8, 36)) == (0, 0, 0)
+    vr.write_contact_sheet(files[:1], output, cell_width=10)
+    with Image.open(output) as sheet:
+        assert sheet.size == (26, 21)

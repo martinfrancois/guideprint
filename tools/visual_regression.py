@@ -143,20 +143,25 @@ def write_contact_sheet(
     if not files:
         return
     gap = 8
-    with Image.open(files[0]) as first:
-        cell_height = round(cell_width * first.height / first.width)
-    rows = -(-len(files) // columns)
+    cols = min(columns, len(files))
+    heights = []
+    for file in files:
+        with Image.open(file) as page:
+            heights.append(max(1, round(cell_width * page.height / page.width)))
+    row_heights = [max(heights[i : i + cols]) for i in range(0, len(files), cols)]
     sheet = Image.new(
         "RGB",
-        (columns * cell_width + (columns + 1) * gap, rows * cell_height + (rows + 1) * gap),
+        (cols * (cell_width + gap) + gap, sum(row_heights) + (len(row_heights) + 1) * gap),
         (0xDD, 0xDD, 0xDD),
     )
+    y = gap
     for index, file in enumerate(files):
+        row, col = divmod(index, cols)
+        if row and not col:
+            y += row_heights[row - 1] + gap
         with Image.open(file) as page:
-            thumb = page.convert("RGB").resize((cell_width, cell_height))
-        x = gap + (index % columns) * (cell_width + gap)
-        y = gap + (index // columns) * (cell_height + gap)
-        sheet.paste(thumb, (x, y))
+            thumb = page.convert("RGB").resize((cell_width, heights[index]))
+        sheet.paste(thumb, (gap + col * (cell_width + gap), y))
     sheet.save(output)
 
 
