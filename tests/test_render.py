@@ -307,6 +307,45 @@ def test_cli_writes_one_pdf_per_note_into_a_directory(tmp_path: Path) -> None:
     ]
 
 
+@pytest.mark.parametrize(
+    ("flag", "value"),
+    [
+        (flag, value)
+        for flag in ("--barcode-width", "--font-size", "--default-dpi", "--max-image-height")
+        for value in ("0", "-1", "nan", "inf", "-inf")
+    ]
+    + [
+        ("--max-image-height", "1.01"),
+        ("--margin", "-1"),
+        ("--margin", "nan"),
+        ("--margin", "inf"),
+    ],
+)
+def test_cli_rejects_invalid_layout_values(
+    flag: str, value: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit) as exc:
+        main(["missing.md", f"{flag}={value}"])
+    assert exc.value.code == 2
+    assert flag in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("paper,margin", [("a5", "102"), ("a4", "200"), ("us-letter", "137")])
+def test_cli_rejects_margin_without_text_area(
+    paper: str, margin: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit) as exc:
+        main(["missing.md", "--paper", paper, "--margin", margin])
+    assert exc.value.code == 2
+    assert "--margin" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("margin", ["0", "102"])
+def test_cli_accepts_layout_boundaries(example_zip: Path, tmp_path: Path, margin: str) -> None:
+    args = ["--paper", "a3", "--margin", margin, "--max-image-height", "1"]
+    assert main([str(example_zip), "-o", str(tmp_path), "--variant", "print", *args]) == 0
+
+
 def test_cli_rejects_unknown_input(tmp_path: Path) -> None:
     bogus = tmp_path / "x.txt"
     bogus.write_text("nope")

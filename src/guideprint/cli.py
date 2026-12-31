@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import logging
+import math
 import re
 import sys
 import tempfile
@@ -95,7 +96,8 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
+    parser = build_parser()
+    args = parser.parse_args(argv)
     logging.basicConfig(
         level=logging.INFO if args.verbose else logging.WARNING, format="%(message)s"
     )
@@ -109,6 +111,20 @@ def main(argv: list[str] | None = None) -> int:
         default_dpi=args.default_dpi,
         lang=args.lang,
     )
+    for flag, value in (
+        ("--barcode-width", args.barcode_width),
+        ("--font-size", args.font_size),
+        ("--default-dpi", args.default_dpi),
+    ):
+        if not math.isfinite(value) or value <= 0:
+            parser.error(f"{flag} must be finite and greater than zero")
+    if not 0 < args.max_image_height <= 1:
+        parser.error("--max-image-height must be greater than zero and at most 1")
+    if not math.isfinite(args.margin) or args.margin < 0:
+        parser.error("--margin must be finite and non-negative")
+    if options.max_image_height_mm <= 0:
+        parser.error(f"--margin leaves no text area on {args.paper} paper")
+
     with tempfile.TemporaryDirectory(prefix="guideprint-") as tmp:
         workdir = Path(tmp)
         try:
