@@ -208,8 +208,7 @@ def command_check() -> int:
                     False,
                     failures=[
                         f"no approved baseline at {baseline}; its absence would switch the "
-                        'gate off, so it counts as a failure. See README, "Changing the '
-                        'approved baseline".'
+                        'gate off, so it counts as a failure. See README, "Visual regression".'
                     ],
                 )
             )

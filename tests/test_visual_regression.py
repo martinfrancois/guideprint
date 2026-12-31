@@ -53,8 +53,11 @@ def test_page_count_and_size_differences_fail(tmp_path: Path) -> None:
     assert any("size" in f for f in taller_result.failures)
 
 
-def test_check_fails_without_a_baseline(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_check_fails_without_a_baseline(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
     monkeypatch.setattr(vr, "BASELINE_DIR", tmp_path / "none")
     monkeypatch.setattr(vr, "BUILD_DIR", tmp_path / "build")
     monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
     assert vr.command_check() == 1
+    assert 'See README, "Visual regression".' in capsys.readouterr().out
