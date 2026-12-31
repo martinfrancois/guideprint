@@ -61,6 +61,37 @@ def test_unsupported_format_is_converted_to_png(tmp_path: Path) -> None:
     assert inspect_image(written) == ImageInfo(400, 300, None, False)
 
 
+def test_cmyk_tiff_is_converted_to_rgb_png_with_dpi(tmp_path: Path) -> None:
+    source = tmp_path / "photo.tif"
+    Image.new("CMYK", (100, 100), (0, 255, 255, 0)).save(source, dpi=(300, 300))
+    written = ensure_typst_readable(source, tmp_path / "out" / "photo.tif")
+    assert written.suffix == ".png"
+    assert inspect_image(written) == ImageInfo(100, 100, 300.0, False)
+    with Image.open(written) as image:
+        assert image.mode == "RGB"
+        assert image.getpixel((0, 0)) == (255, 0, 0)
+
+
+def test_grayscale_tiff_keeps_16_bit_samples(tmp_path: Path) -> None:
+    source = tmp_path / "scan.tif"
+    Image.new("I;16", (10, 10), 1024).save(source)
+    written = ensure_typst_readable(source, tmp_path / "out" / "scan.tif")
+    assert written.suffix == ".png"
+    with Image.open(written) as image:
+        assert image.getpixel((0, 0)) == 1024
+
+
+def test_palette_tiff_keeps_transparency(tmp_path: Path) -> None:
+    source = tmp_path / "overlay.tif"
+    overlay = Image.new("PA", (10, 10), (1, 40))
+    overlay.putpalette([0, 0, 0, 255, 0, 0])
+    overlay.save(source)
+    written = ensure_typst_readable(source, tmp_path / "out" / "overlay.tif")
+    assert written.suffix == ".png"
+    with Image.open(written) as image:
+        assert image.getpixel((0, 0)) == (255, 0, 0, 40)
+
+
 def test_supported_format_is_copied_unchanged(tmp_path: Path) -> None:
     source = tmp_path / "shot.png"
     synthetic_screenshot().save(source)

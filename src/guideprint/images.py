@@ -29,6 +29,7 @@ DEFAULT_DPI = 96.0
 # JPEGs without a real density carry values like 1 or 72 in the JFIF header.
 MIN_TRUSTED_DPI = 100.0
 TYPST_IMAGE_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp"})
+_PNG_MODES = frozenset({"1", "L", "LA", "P", "RGB", "RGBA", "I;16", "I;16B"})
 
 _SCALE_SUFFIX = re.compile(r"@(\d+)x(?=\.[^.]+$)")
 
@@ -132,7 +133,14 @@ def ensure_typst_readable(source: Path, target: Path) -> Path:
     converted = target.with_suffix(".png")
     try:
         with Image.open(source) as im:
-            im.save(converted, format="PNG", dpi=im.info.get("dpi"))
+            if im.mode == "La":
+                # Pillow needs to undo premultiplied grayscale alpha before writing PNG.
+                png = im.convert("LA")
+            elif im.mode in _PNG_MODES:
+                png = im
+            else:
+                png = im.convert("RGBA" if im.has_transparency_data else "RGB")
+            png.save(converted, format="PNG", dpi=im.info.get("dpi"))
     except (UnidentifiedImageError, OSError):
         log.warning("cannot decode %s, copying as-is", source.name)
         target.write_bytes(source.read_bytes())
