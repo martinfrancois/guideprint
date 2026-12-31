@@ -196,6 +196,8 @@ def test_prune_now_position(monkeypatch: pytest.MonkeyPatch) -> None:
         ["exempt", "a==1", "b==2.*"],
         ["exempt", "a/b==1"],
         ["exempt", "a==1,"],
+        ["exempt", "a==1..2"],
+        ["exempt", "a==1+cpu+cu"],
     ],
 )
 def test_invalid_cli_input(args: list[str], monkeypatch: pytest.MonkeyPatch) -> None:
@@ -206,7 +208,14 @@ def test_invalid_cli_input(args: list[str], monkeypatch: pytest.MonkeyPatch) -> 
 
 
 @pytest.mark.parametrize(
-    "spec", ["ruff==0.17.0", "typing_extensions==5.0rc1", "a==1!2.0", "a==1+cu.1"]
+    "spec",
+    [
+        "ruff==0.17.0",
+        "ruff==V1.2.3",
+        "typing_extensions==5.0rc1",
+        "a==1!2.0.post1.dev2",
+        "a==1+cu.1",
+    ],
 )
 def test_exempt_accepts_exact_pins(spec: str, monkeypatch: pytest.MonkeyPatch) -> None:
     seen: list[str] = []

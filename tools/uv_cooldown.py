@@ -50,9 +50,18 @@ from collections.abc import Callable, Iterable, Mapping
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-# One exact version such as 1.2.3, 2.0rc1 or 1!2.0, never a range or a wildcard.
+# One package name and one exact PEP 440 version such as 1.2.3, 2.0rc1 or 1!2.0+cpu.
 PIN = re.compile(
-    r"[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?==v?[0-9]([A-Za-z0-9.!+_-]*[A-Za-z0-9])?"
+    r"""
+    [a-z0-9](?:[a-z0-9._-]*[a-z0-9])?
+    ==
+    v?(?:[0-9]+!)?[0-9]+(?:\.[0-9]+)*
+    (?:[-_.]?(?:alpha|a|beta|b|preview|pre|c|rc)[-_.]?[0-9]*)?
+    (?:-[0-9]+|[-_.]?(?:post|rev|r)[-_.]?[0-9]*)?
+    (?:[-_.]?dev[-_.]?[0-9]*)?
+    (?:\+[a-z0-9]+(?:[-_.][a-z0-9]+)*)?
+    """,
+    re.VERBOSE | re.IGNORECASE | re.ASCII,
 )
 
 TABLE = "[tool.uv.exclude-newer-package]"
