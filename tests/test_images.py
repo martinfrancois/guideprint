@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from PIL import Image
+from PIL import ExifTags, Image
 
 from guideprint.images import (
     ImageInfo,
@@ -39,6 +39,24 @@ def test_inspect_reads_dpi_only_when_trustworthy(tmp_path: Path) -> None:
     assert inspect_image(jfif_default) == ImageInfo(400, 300, None, False)
 
 
+def test_inspect_uses_exif_orientation_and_keeps_dpi(tmp_path: Path) -> None:
+    photo = tmp_path / "phone.jpg"
+    exif = Image.Exif()
+    exif[ExifTags.Base.Orientation] = 6  # 90 degrees clockwise.
+    synthetic_screenshot(1200, 600).save(photo, exif=exif, dpi=(150, 150))
+    info = inspect_image(photo)
+    assert info == ImageInfo(600, 1200, 150.0, False)
+    assert info.aspect == 0.5
+
+
+def test_inspect_recognises_barcode_in_exif_orientation(tmp_path: Path) -> None:
+    photo = tmp_path / "barcode.jpg"
+    exif = Image.Exif()
+    exif[ExifTags.Base.Orientation] = 6
+    synthetic_barcode().transpose(Image.Transpose.ROTATE_90).save(photo, exif=exif)
+    assert inspect_image(photo) == ImageInfo(600, 200, None, True)
+
+
 def test_inspect_returns_none_for_undecodable(tmp_path: Path) -> None:
     bogus = tmp_path / "x.png"
     bogus.write_bytes(b"not an image")
@@ -59,6 +77,19 @@ def test_unsupported_format_is_converted_to_png(tmp_path: Path) -> None:
     written = ensure_typst_readable(source, tmp_path / "out" / "shot.bmp")
     assert written.suffix == ".png"
     assert inspect_image(written) == ImageInfo(400, 300, None, False)
+
+
+def test_png_conversion_applies_exif_orientation_once(tmp_path: Path) -> None:
+    # A .jfif takes the conversion path and Pillow leaves its rotation to us.
+    source = tmp_path / "photo.jfif"
+    exif = Image.Exif()
+    exif[ExifTags.Base.Orientation] = 6
+    synthetic_screenshot().save(source, format="JPEG", exif=exif, dpi=(150, 150))
+    written = ensure_typst_readable(source, tmp_path / "out" / source.name)
+    with Image.open(written) as image:
+        assert image.size == (300, 400)
+        assert ExifTags.Base.Orientation not in image.getexif()
+    assert inspect_image(written) == ImageInfo(300, 400, 150.0, False)
 
 
 def test_cmyk_tiff_is_converted_to_rgb_png_with_dpi(tmp_path: Path) -> None:

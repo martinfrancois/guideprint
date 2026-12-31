@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from itertools import pairwise
 from pathlib import Path
 
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, ImageOps, UnidentifiedImageError
 
 log = logging.getLogger(__name__)
 
@@ -54,6 +54,8 @@ def inspect_image(path: Path) -> ImageInfo | None:
         with Image.open(path) as im:
             im.load()
             dpi = _trusted_dpi(im.info.get("dpi"))
+            # Measure and sample the picture in the orientation Typst displays.
+            ImageOps.exif_transpose(im, in_place=True)
             return ImageInfo(im.width, im.height, dpi, looks_like_barcode(im))
     except (UnidentifiedImageError, OSError):
         return None
@@ -133,6 +135,8 @@ def ensure_typst_readable(source: Path, target: Path) -> Path:
     converted = target.with_suffix(".png")
     try:
         with Image.open(source) as im:
+            dpi = im.info.get("dpi")
+            ImageOps.exif_transpose(im, in_place=True)
             if im.mode == "La":
                 # Pillow needs to undo premultiplied grayscale alpha before writing PNG.
                 png = im.convert("LA")
@@ -140,7 +144,7 @@ def ensure_typst_readable(source: Path, target: Path) -> Path:
                 png = im
             else:
                 png = im.convert("RGBA" if im.has_transparency_data else "RGB")
-            png.save(converted, format="PNG", dpi=im.info.get("dpi"))
+            png.save(converted, format="PNG", dpi=dpi)
     except (UnidentifiedImageError, OSError):
         log.warning("cannot decode %s, copying as-is", source.name)
         target.write_bytes(source.read_bytes())
