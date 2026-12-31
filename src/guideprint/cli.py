@@ -12,7 +12,7 @@ import tempfile
 from pathlib import Path
 
 from guideprint.export import load_export
-from guideprint.render import PAPER_WIDTH_MM, RenderOptions, render_note
+from guideprint.render import PAPER_HEIGHT_MM, PAPER_WIDTH_MM, RenderOptions, render_note
 
 log = logging.getLogger(__name__)
 
@@ -51,7 +51,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--paper",
         default=defaults.paper,
-        choices=["a4", "a5", "a3", "us-letter", "us-legal"],
+        choices=list(PAPER_HEIGHT_MM),
         help="page size (default: %(default)s)",
     )
     parser.add_argument(

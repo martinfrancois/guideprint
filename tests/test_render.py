@@ -463,3 +463,8 @@ def test_uppercase_pdf_file(example_zip: Path, tmp_path: Path) -> None:
     assert not target.exists()
     assert (tmp_path / "Guide-print.PDF").is_file()
     assert not (tmp_path / "Guide-digital.PDF").exists()
+
+
+def test_unknown_paper_size_is_rejected() -> None:
+    with pytest.raises(ValueError, match=r"letter \(choose from a4, .*us-legal\)"):
+        RenderOptions(paper="letter")

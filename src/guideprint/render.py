@@ -55,9 +55,14 @@ class RenderOptions:
     # on a screen instead of on paper.
     digital: bool = False
 
+    def __post_init__(self) -> None:
+        if self.paper not in PAPER_HEIGHT_MM:
+            known = ", ".join(PAPER_HEIGHT_MM)
+            raise ValueError(f"Unknown paper size: {self.paper} (choose from {known})")
+
     @property
     def max_image_height_mm(self) -> float:
-        height = PAPER_HEIGHT_MM.get(self.paper, PAPER_HEIGHT_MM["a4"])
+        height = PAPER_HEIGHT_MM[self.paper]
         footer_mm = 6.0
         text_area = height - 2 * self.margin_mm - footer_mm
         return text_area * self.max_image_height_fraction
