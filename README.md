@@ -49,6 +49,8 @@ Useful options:
 | Option | Default | What it does |
 | --- | --- | --- |
 | `-o PATH` | `<title>.pdf` | Output file, or output directory when the export holds several notes; the variant suffix is inserted before `.pdf` |
+| `--note TITLE` | all notes | Build only the note with this title |
+| `--lang CODE` | | Set the text language, for example `de` |
 | `--variant` | `both` | `both`, `print`, or `digital` |
 | `--barcode-width MM` | `33.5` | Printed width of every barcode |
 | `--paper` | `a4` | `a4`, `a5`, `a3`, `us-letter` or `us-legal` |
@@ -140,11 +142,14 @@ shows:
 
 ## Tuning the layout
 
-`--keep-build DIR` leaves `main.typ`, `template.typ` and the pictures in
-`DIR`. `template.typ` holds the page setup and the four helpers the generated
-document uses (`keep`, `lead`, `fig`, `missing`). Edit it and rebuild with
-`typst compile DIR/main.typ`, or change `src/guideprint/template.typ` in a
-checkout to make the change permanent.
+With `--keep-build DIR`, a single note leaves its sources in `DIR/print/` and
+`DIR/digital/` for the variants you built. For several notes, look in
+`DIR/<slug>/<variant>/`. Each folder contains `main.typ`, `template.typ` and the pictures.
+
+Edit a template and rebuild its variant with the standalone Typst compiler. From a
+checkout, use `typst compile --font-path src/guideprint/fonts DIR/print/main.typ`
+or substitute `DIR/digital/main.typ`. The font path supplies the bundled Inter fonts.
+To keep the change for future builds, edit `src/guideprint/template.typ` in the checkout.
 
 ## Development
 
