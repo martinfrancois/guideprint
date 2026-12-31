@@ -16,6 +16,8 @@ from __future__ import annotations
 
 import logging
 import re
+import struct
+from contextlib import suppress
 from dataclasses import dataclass
 from itertools import pairwise
 from pathlib import Path
@@ -55,10 +57,29 @@ def inspect_image(path: Path) -> ImageInfo | None:
             im.load()
             dpi = _trusted_dpi(im.info.get("dpi"))
             # Measure and sample the picture in the orientation Typst displays.
-            ImageOps.exif_transpose(im, in_place=True)
-            return ImageInfo(im.width, im.height, dpi, looks_like_barcode(im))
+            shown = _as_typst_displays(im)
+            return ImageInfo(shown.width, shown.height, dpi, looks_like_barcode(shown))
     except (UnidentifiedImageError, OSError):
         return None
+
+
+def _as_typst_displays(im: Image.Image) -> Image.Image:
+    """A copy turned the way Typst turns it: by its EXIF data alone, and not
+    at all when that is damaged."""
+    turned = im.copy()
+    # Pillow falls back to the orientation in XMP or in PNG text, which Typst
+    # ignores, so it gets to see nothing but the EXIF data.
+    turned.info = {"exif": im.info["exif"]} if "exif" in im.info else {}
+    # Pillow raises any of these for damaged EXIF data in a readable picture.
+    with suppress(SyntaxError, struct.error, TypeError, AttributeError):
+        turned.getexif()
+        # Pillow has read the orientation now. With the EXIF data gone, it
+        # doesn't write it back, which fails when another entry is damaged.
+        turned.info.clear()
+        ImageOps.exif_transpose(turned, in_place=True)
+    # Saving needs the rest, such as the transparency and the color profile.
+    turned.info = {key: value for key, value in im.info.items() if key != "exif"}
+    return turned
 
 
 def _trusted_dpi(raw: object) -> float | None:
@@ -134,9 +155,10 @@ def ensure_typst_readable(source: Path, target: Path) -> Path:
         return target
     converted = target.with_suffix(".png")
     try:
-        with Image.open(source) as im:
-            dpi = im.info.get("dpi")
-            ImageOps.exif_transpose(im, in_place=True)
+        with Image.open(source) as stored:
+            stored.load()
+            dpi = stored.info.get("dpi")
+            im = _as_typst_displays(stored)
             if im.mode == "La":
                 # Pillow needs to undo premultiplied grayscale alpha before writing PNG.
                 png = im.convert("LA")

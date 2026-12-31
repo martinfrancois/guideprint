@@ -1,6 +1,8 @@
+import struct
 from pathlib import Path
 
-from PIL import ExifTags, Image
+import pytest
+from PIL import ExifTags, Image, PngImagePlugin
 
 from guideprint.images import (
     ImageInfo,
@@ -55,6 +57,40 @@ def test_inspect_recognises_barcode_in_exif_orientation(tmp_path: Path) -> None:
     exif[ExifTags.Base.Orientation] = 6
     synthetic_barcode().transpose(Image.Transpose.ROTATE_90).save(photo, exif=exif)
     assert inspect_image(photo) == ImageInfo(600, 200, None, True)
+
+
+@pytest.mark.parametrize("suffix", [".png", ".webp"])
+def test_damaged_exif_leaves_the_picture_as_stored(tmp_path: Path, suffix: str) -> None:
+    source = tmp_path / f"photo{suffix}"
+    synthetic_screenshot().save(source, exif=b"Exif\0\0not a TIFF header")
+    assert inspect_image(source) == ImageInfo(400, 300, None, False)
+    unsupported = source.rename(tmp_path / "photo.unknown")
+    written = ensure_typst_readable(unsupported, tmp_path / "out" / unsupported.name)
+    assert inspect_image(written) == ImageInfo(400, 300, None, False)
+
+
+def test_damage_elsewhere_in_exif_keeps_the_orientation(tmp_path: Path) -> None:
+    photo = tmp_path / "photo.jpg"
+    # Orientation 6, then a pointer to more EXIF data at the impossible offset -1.
+    entries = struct.pack("<HHIHH", 0x0112, 3, 1, 6, 0) + struct.pack("<HHIi", 0x8769, 9, 1, -1)
+    exif = b"Exif\0\0II*\0\x08\0\0\0\x02\0" + entries + b"\0\0\0\0"
+    synthetic_screenshot().save(photo, exif=exif)
+    assert inspect_image(photo) == ImageInfo(300, 400, None, False)
+
+
+def test_inspect_ignores_orientation_outside_exif_like_typst(tmp_path: Path) -> None:
+    photo = tmp_path / "photo.jpg"
+    camera = Image.Exif()
+    camera[ExifTags.Base.Make] = "Camera"  # Pillow reads the XMP while opening the file.
+    xmp = b'<rdf:Description tiff:Orientation="6"/>'
+    synthetic_screenshot().save(photo, exif=camera, xmp=xmp)
+    assert inspect_image(photo) == ImageInfo(400, 300, None, False)
+
+    screenshot = tmp_path / "screenshot.png"
+    text = PngImagePlugin.PngInfo()
+    text.add_text("Raw profile type exif", "\nexif\n       5\n12345\n")
+    synthetic_screenshot().save(screenshot, pnginfo=text)
+    assert inspect_image(screenshot) == ImageInfo(400, 300, None, False)
 
 
 def test_inspect_returns_none_for_undecodable(tmp_path: Path) -> None:
