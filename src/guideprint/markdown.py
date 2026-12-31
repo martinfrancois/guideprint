@@ -234,7 +234,7 @@ def _convert_inline_nodes(nodes: list[SyntaxTreeNode]) -> list[Inline]:
                 # standalone form is the one Notesnook produces.
                 out.append(Text(_collect_text(node)))
             case "html_inline":
-                # Notes are not HTML: `<passwort>` is a placeholder the reader
+                # Notes are not HTML: `<password>` is a placeholder the reader
                 # must see, not a tag.
                 out.append(Text(node.content))
             case _:

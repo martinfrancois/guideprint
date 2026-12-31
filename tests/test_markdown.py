@@ -27,7 +27,7 @@ def test_bold_with_trailing_space_is_repaired() -> None:
 
 
 def test_empty_bold_and_glued_bold_are_repaired() -> None:
-    assert plain_text(repair_strong("mit** **x")) == "mit x"
+    assert plain_text(repair_strong("with** **x")) == "with x"
     assert repair_strong("20210821**_2**.csv") == [
         Text("20210821"),
         Strong([Text("_2")]),
