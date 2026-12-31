@@ -193,9 +193,28 @@ def test_prune_now_position(monkeypatch: pytest.MonkeyPatch) -> None:
         ["exempt", "a=="],
         ["exempt", "==1"],
         ["exempt", "a>=1"],
+        ["exempt", "a==1", "b==2.*"],
+        ["exempt", "a/b==1"],
+        ["exempt", "a==1,"],
     ],
 )
-def test_invalid_cli_input(args: list[str]) -> None:
+def test_invalid_cli_input(args: list[str], monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(uc, "exempt", lambda *_: pytest.fail("looked up a malformed pin"))
     with pytest.raises(SystemExit) as exc:
         uc.main(args)
     assert exc.value.code == 2
+
+
+@pytest.mark.parametrize(
+    "spec", ["ruff==0.17.0", "typing_extensions==5.0rc1", "a==1!2.0", "a==1+cu.1"]
+)
+def test_exempt_accepts_exact_pins(spec: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[str] = []
+
+    def record(path: Path, requested: list[str], *_: object) -> list[str]:
+        seen.extend(requested)
+        return []
+
+    monkeypatch.setattr(uc, "exempt", record)
+    assert uc.main(["exempt", spec]) == 0
+    assert seen == [spec]

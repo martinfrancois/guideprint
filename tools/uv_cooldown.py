@@ -50,6 +50,11 @@ from collections.abc import Callable, Iterable, Mapping
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+# One exact version such as 1.2.3, 2.0rc1 or 1!2.0, never a range or a wildcard.
+PIN = re.compile(
+    r"[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?==v?[0-9]([A-Za-z0-9.!+_-]*[A-Za-z0-9])?"
+)
+
 TABLE = "[tool.uv.exclude-newer-package]"
 _ENTRY = re.compile(r'^\s*"?(?P<name>[A-Za-z0-9._-]+)"?\s*=\s*"(?P<cutoff>[^"]+)"\s*$')
 _PIN = re.compile(r"^\s*(?P<name>[A-Za-z0-9._-]+)\s*(?:\[[^\]]*\])?\s*==\s*(?P<version>[^\s;,]+)")
@@ -292,13 +297,8 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--now requires a UTC offset or Z")
     if args.command == "exempt":
         for spec in args.requirements:
-            parts = spec.split("==")
-            if (
-                len(parts) != 2
-                or not all(parts)
-                or any(c in spec.replace("==", "", 1) for c in "=<>!~ ")
-            ):
-                parser.error("exempt requires name==version")
+            if not PIN.fullmatch(spec):
+                parser.error(f"exempt requires name==version, not {spec!r}")
 
     if args.command == "changed-pins":
         base = tomllib.loads(args.base.read_text())
