@@ -15,6 +15,7 @@ Two kinds of pictures occur in a guide and they need opposite treatment:
 from __future__ import annotations
 
 import logging
+import math
 import re
 import struct
 from contextlib import suppress
@@ -33,7 +34,7 @@ MIN_TRUSTED_DPI = 100.0
 TYPST_IMAGE_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp"})
 _PNG_MODES = frozenset({"1", "L", "LA", "P", "RGB", "RGBA", "I;16", "I;16B"})
 
-_SCALE_SUFFIX = re.compile(r"@(\d+)x(?=\.[^.]+$)")
+_SCALE_SUFFIX = re.compile(r"@([1-9]\d*)x(?=\.[^.]+$)")
 
 
 @dataclass(frozen=True)
@@ -87,10 +88,10 @@ def _trusted_dpi(raw: object) -> float | None:
         return None
     try:
         value = float(raw[0])
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, ZeroDivisionError):
         return None
     # PNG stores pixels per metre, which comes back as 154.0002 for 154.
-    return round(value, 1) if value >= MIN_TRUSTED_DPI else None
+    return round(value, 1) if math.isfinite(value) and value >= MIN_TRUSTED_DPI else None
 
 
 def name_scale(name: str) -> float:

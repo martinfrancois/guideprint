@@ -3,9 +3,11 @@ from pathlib import Path
 
 import pytest
 from PIL import ExifTags, Image, PngImagePlugin
+from PIL.TiffImagePlugin import IFDRational
 
 from guideprint.images import (
     ImageInfo,
+    _trusted_dpi,
     ensure_typst_readable,
     inspect_image,
     looks_like_barcode,
@@ -61,6 +63,19 @@ def test_inspect_reads_dpi_only_when_trustworthy(tmp_path: Path) -> None:
     jfif_default = tmp_path / "default.jpg"
     synthetic_screenshot().save(jfif_default, dpi=(72, 72))
     assert inspect_image(jfif_default) == ImageInfo(400, 300, None, False)
+
+
+@pytest.mark.parametrize("value", [IFDRational(0, 0), float("inf"), float("-inf"), float("nan")])
+def test_unusable_dpi_is_ignored(value: object) -> None:
+    assert _trusted_dpi((value, value)) is None
+
+
+def test_dpi_conversion_with_a_zero_denominator_is_ignored() -> None:
+    class BrokenResolution:
+        def __float__(self) -> float:
+            raise ZeroDivisionError
+
+    assert _trusted_dpi((BrokenResolution(), 96)) is None
 
 
 def test_inspect_uses_exif_orientation_and_keeps_dpi(tmp_path: Path) -> None:
@@ -127,6 +142,11 @@ def test_natural_width_uses_dpi_then_css_default_then_retina_suffix() -> None:
     assert natural_width_mm(ImageInfo(384, 100, None, False), "a@2x.png") == 50.8
     assert name_scale("shot@3x.png") == 3.0
     assert name_scale("shot.png") == 1.0
+
+
+def test_zero_scale_uses_the_unscaled_width() -> None:
+    assert name_scale("shot@0x.png") == 1.0
+    assert natural_width_mm(ImageInfo(384, 100, None, False), "shot@0x.png") == 101.6
 
 
 def test_unsupported_format_is_converted_to_png(tmp_path: Path) -> None:
