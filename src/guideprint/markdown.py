@@ -48,7 +48,9 @@ def parse_note(source: str, fallback_title: str) -> Document:
     return Document(title=title, blocks=blocks, meta=meta)
 
 
-_IMAGE_LINE = re.compile(r"^\s*!\[[^\]]*\]\((?:<[^>\n]*>|[^)\n]*)\)\s*$")
+_IMAGE_LINE = re.compile(
+    r'^\s*!\[[^\]]*\]\((?:<[^>\n]*>(?:[ \t]+"(?:[^"\\\n]|\\.)*")?[ \t]*|[^)\n]*)\)\s*$'
+)
 _FENCE = re.compile(r"^\s*(`{3,}|~{3,})")
 
 

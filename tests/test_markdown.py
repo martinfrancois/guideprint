@@ -41,9 +41,18 @@ def test_bold_repair_leaves_plain_text_alone() -> None:
     assert repair_strong("a * b ** c") == [Text("a * b ** c")]
 
 
-@pytest.mark.parametrize("path", ["./a.png", "./attachments/Screenshot (1).png"])
-def test_list_marker_directly_under_image_starts_a_list(path: str) -> None:
-    markdown = f"1. Step\n\n    ![shot](<{path}>)\n    2. Next\n\n    3. Last\n"
+@pytest.mark.parametrize(
+    ("path", "suffix"),
+    [
+        ("./a.png", ""),
+        ("./attachments/Screenshot (1).png", ""),
+        ("./attachments/Screenshot (1).png", ' "Preview"'),
+        ("./attachments/Screenshot (1).png", '  "Preview (detail)"  '),
+        ("./attachments/Screenshot (1).png", "   "),
+    ],
+)
+def test_list_marker_directly_under_image_starts_a_list(path: str, suffix: str) -> None:
+    markdown = f"1. Step\n\n    ![shot](<{path}>{suffix})\n    2. Next\n\n    3. Last\n"
     doc = parse_note(markdown, "f")
     outer = doc.blocks[0]
     assert isinstance(outer, ListBlock)
