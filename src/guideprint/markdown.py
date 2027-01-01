@@ -48,8 +48,8 @@ def parse_note(source: str, fallback_title: str) -> Document:
     return Document(title=title, blocks=blocks, meta=meta)
 
 
-_IMAGE_LINE = re.compile(r"^\s*!\[[^\]]*\]\([^)]*\)\s*$")
-_FENCE = re.compile(r"^\s*(```|~~~)")
+_IMAGE_LINE = re.compile(r"^\s*!\[[^\]]*\]\((?:<[^>\n]*>|[^)\n]*)\)\s*$")
+_FENCE = re.compile(r"^\s*(`{3,}|~{3,})")
 
 
 def isolate_image_lines(markdown: str) -> str:
@@ -62,13 +62,19 @@ def isolate_image_lines(markdown: str) -> str:
     """
     out: list[str] = []
     lines = markdown.split("\n")
-    in_fence = False
+    fence: str | None = None
     for index, line in enumerate(lines):
         out.append(line)
-        if _FENCE.match(line):
-            in_fence = not in_fence
+        if match := _FENCE.match(line):
+            marker = match.group(1)
+            rest = line[match.end() :]
+            if fence is None:
+                if marker[0] == "~" or "`" not in rest:
+                    fence = marker
+            elif marker.startswith(fence) and not rest.strip():
+                fence = None
             continue
-        if in_fence or not _IMAGE_LINE.match(line):
+        if fence is not None or not _IMAGE_LINE.match(line):
             continue
         following = lines[index + 1] if index + 1 < len(lines) else ""
         if following.strip():

@@ -1,3 +1,5 @@
+import pytest
+
 from guideprint.markdown import isolate_image_lines, parse_note, repair_strong
 from guideprint.model import Image, ListBlock, Paragraph, Strong, Text, plain_text
 
@@ -39,13 +41,14 @@ def test_bold_repair_leaves_plain_text_alone() -> None:
     assert repair_strong("a * b ** c") == [Text("a * b ** c")]
 
 
-def test_list_marker_directly_under_image_starts_a_list() -> None:
-    markdown = "1. Step\n\n    ![x](<./a.png>)\n    2. Next\n\n    3. Last\n"
+@pytest.mark.parametrize("path", ["./a.png", "./attachments/Screenshot (1).png"])
+def test_list_marker_directly_under_image_starts_a_list(path: str) -> None:
+    markdown = f"1. Step\n\n    ![shot](<{path}>)\n    2. Next\n\n    3. Last\n"
     doc = parse_note(markdown, "f")
     outer = doc.blocks[0]
     assert isinstance(outer, ListBlock)
     blocks = outer.items[0].blocks
-    assert isinstance(blocks[1], Image)
+    assert blocks[1] == Image(path=path, alt="shot")
     inner = blocks[2]
     assert isinstance(inner, ListBlock)
     assert inner.start == 2
@@ -55,6 +58,16 @@ def test_list_marker_directly_under_image_starts_a_list() -> None:
 def test_isolate_image_lines_skips_fenced_code() -> None:
     fenced = "```\n![x](a.png)\nnext\n```\n"
     assert isolate_image_lines(fenced) == fenced
+
+
+@pytest.mark.parametrize(
+    ("opening", "example", "closing"),
+    [("~~~", "```", "~~~"), ("````md", "```", "`````"), ("~~~md", "~~~ text", "~~~  ")],
+)
+def test_only_a_matching_fence_ends_code(opening: str, example: str, closing: str) -> None:
+    fenced = f"{opening}\n{example}\n![example](a.png)\nkeep\n{closing}\n"
+    source = fenced + "![shot](b.png)\n2. Next\n"
+    assert isolate_image_lines(source) == fenced + "![shot](b.png)\n\n2. Next\n"
 
 
 def test_angle_bracket_placeholder_is_kept_as_text() -> None:
