@@ -116,6 +116,12 @@ _MAX_SAMPLE_WIDTH = 1200
 
 
 def looks_like_barcode(im: Image.Image) -> bool:
+    if im.has_transparency_data:
+        # Sample the bars as they appear on the white PDF page.
+        if im.mode == "La":
+            im = im.convert("LA")  # Undo premultiplied alpha before converting to RGBA.
+        white = Image.new("RGBA", im.size, "white")
+        im = Image.alpha_composite(white, im.convert("RGBA"))
     gray = im.convert("L")
     if gray.width < 40 or gray.height < 10 or gray.width <= gray.height:
         return False

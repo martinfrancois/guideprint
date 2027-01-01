@@ -20,6 +20,28 @@ def test_barcode_is_recognised() -> None:
     assert looks_like_barcode(synthetic_barcode(width=1600, height=560, seed=5))
 
 
+@pytest.mark.parametrize("mode", ["RGBA", "LA", "La"])
+def test_black_bars_on_transparent_black_are_recognised(mode: str) -> None:
+    bars = synthetic_barcode()
+    image = Image.new("LA", bars.size, 0)
+    image.putalpha(bars.point(lambda value: 255 - value))
+    assert looks_like_barcode(image.convert(mode))
+
+
+def test_palette_barcode_with_transparent_gaps(tmp_path: Path) -> None:
+    image = synthetic_barcode().point(lambda value: int(value > 127))
+    image.putpalette([0, 0, 0, 0, 0, 0])
+    path = tmp_path / "barcode.png"
+    image.save(path, transparency=1)
+    assert inspect_image(path) == ImageInfo(600, 200, None, True)
+
+
+def test_invisible_bars_are_not_a_barcode() -> None:
+    image = synthetic_barcode().convert("RGBA")
+    image.putalpha(0)
+    assert not looks_like_barcode(image)
+
+
 def test_screenshot_and_photo_are_not_barcodes() -> None:
     assert not looks_like_barcode(synthetic_screenshot())
     assert not looks_like_barcode(synthetic_photo())
