@@ -178,6 +178,60 @@ def test_same_versions_cli_exit_codes_and_output(
 
 
 @pytest.mark.parametrize(
+    ("old_pin", "new_pin", "requested", "expected"),
+    [
+        ("1.32.0", "1.33.0", "hatchling==1.33.0", 1),
+        ("1.32.0", "1.33.0", "setuptools==80.0.0", 0),
+        ("1.33.0", "1.33.0", "hatchling==1.33.0", 0),
+    ],
+)
+def test_same_versions_cli_checks_requested_build_system_pin(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    old_pin: str,
+    new_pin: str,
+    requested: str,
+    expected: int,
+) -> None:
+    old_lock = tmp_path / "old.lock"
+    new_lock = tmp_path / "new.lock"
+    old_project = tmp_path / "old.toml"
+    new_project = tmp_path / "new.toml"
+    lock = '[[package]]\nname = "ruff"\nversion = "0.16.10"\n'
+    old_lock.write_text(lock, encoding="utf-8")
+    new_lock.write_text(lock, encoding="utf-8")
+    old_project.write_text(
+        BASE + f'\n[build-system]\nrequires = ["hatchling=={old_pin}"]\n', encoding="utf-8"
+    )
+    new_project.write_text(
+        BASE + f'\n[build-system]\nrequires = ["hatchling=={new_pin}"]\n', encoding="utf-8"
+    )
+
+    assert (
+        uc.main(
+            [
+                "same-versions",
+                str(old_lock),
+                str(new_lock),
+                "--old-pyproject",
+                str(old_project),
+                "--new-pyproject",
+                str(new_project),
+                "--build-system-pins",
+                requested,
+            ]
+        )
+        == expected
+    )
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    if expected:
+        assert captured.err == "build requirements changed: [('hatchling', '1.33.0')]\n"
+    else:
+        assert captured.err == ""
+
+
+@pytest.mark.parametrize(
     "entry",
     [
         "ruff = '2026-10-09T19:47:30Z'\n",

@@ -33,7 +33,8 @@ rule, re-locks, and opens a pull request.
     python tools/uv_cooldown.py changed-pins BASE_PYPROJECT   pins this branch moved
     python tools/uv_cooldown.py exempt NAME==VERSION [...]    add entries, then run uv lock
     python tools/uv_cooldown.py prune [--now ISO8601]         remove matured entries
-    python tools/uv_cooldown.py same-versions OLD_LOCK NEW_LOCK
+    python tools/uv_cooldown.py same-versions OLD_LOCK NEW_LOCK \
+        [--old-pyproject BASE --new-pyproject HEAD --build-system-pins NAME==VERSION ...]
 
 Standard library only, so it runs before `uv sync` and without the project.
 """
@@ -240,6 +241,23 @@ def changed_pins(base: Mapping[str, object], head: Mapping[str, object]) -> dict
     return {n: v for n, v in pins(head).items() if old.get(n) != v}
 
 
+def build_pins(pyproject: Mapping[str, object]) -> dict[str, str]:
+    """Pinned requirements in `[build-system] requires`."""
+    build_system = pyproject.get("build-system")
+    requirements = build_system.get("requires", []) if isinstance(build_system, dict) else []
+    out = {}
+    for requirement in requirements:
+        match = _PIN.match(requirement) if isinstance(requirement, str) else None
+        if match:
+            out[normalize(match["name"])] = match["version"]
+    return out
+
+
+def changed_build_pins(base: Mapping[str, object], head: Mapping[str, object]) -> dict[str, str]:
+    old = build_pins(base)
+    return {n: v for n, v in build_pins(head).items() if old.get(n) != v}
+
+
 def locked_versions(lock: Mapping[str, object]) -> set[tuple[str, str]]:
     packages = lock.get("package", [])
     assert isinstance(packages, list)
@@ -306,6 +324,9 @@ def main(argv: list[str] | None = None) -> int:
     same = sub.add_parser("same-versions")
     same.add_argument("old", type=Path)
     same.add_argument("new", type=Path)
+    same.add_argument("--old-pyproject", type=Path)
+    same.add_argument("--new-pyproject", type=Path)
+    same.add_argument("--build-system-pins", nargs="+", default=[])
     args = parser.parse_args(argv)
     now = args.now or datetime.now(UTC)
     if now.utcoffset() is None:
@@ -314,6 +335,16 @@ def main(argv: list[str] | None = None) -> int:
         for spec in args.requirements:
             if not PIN.fullmatch(spec):
                 parser.error(f"exempt requires name==version, not {spec!r}")
+    if args.command == "same-versions":
+        has_old_pyproject = args.old_pyproject is not None
+        has_new_pyproject = args.new_pyproject is not None
+        if has_old_pyproject != has_new_pyproject:
+            parser.error("--old-pyproject and --new-pyproject must be used together")
+        if args.build_system_pins and not has_old_pyproject:
+            parser.error("--build-system-pins requires both pyproject paths")
+        for spec in args.build_system_pins:
+            if not PIN.fullmatch(spec):
+                parser.error(f"--build-system-pins requires name==version, not {spec!r}")
 
     if args.command == "changed-pins":
         base = tomllib.loads(args.base.read_text(encoding="utf-8"))
@@ -335,6 +366,20 @@ def main(argv: list[str] | None = None) -> int:
                 file=sys.stderr,
             )
             return 1
+        if args.old_pyproject is not None:
+            old_project = tomllib.loads(args.old_pyproject.read_text(encoding="utf-8"))
+            new_project = tomllib.loads(args.new_pyproject.read_text(encoding="utf-8"))
+            build_changes = changed_build_pins(old_project, new_project)
+            requested = set()
+            for requirement in args.build_system_pins:
+                name, _, version = requirement.partition("==")
+                requested.add((normalize(name), version))
+            matching = sorted(
+                (name, version) for name, version in requested if build_changes.get(name) == version
+            )
+            if matching:
+                print(f"build requirements changed: {matching}", file=sys.stderr)
+                return 1
     return 0
 
 

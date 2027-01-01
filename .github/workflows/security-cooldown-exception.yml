@@ -76,10 +76,10 @@ jobs:
           PR_URL: ${{ steps.pr.outputs.url }}
           PACKAGES: ${{ inputs.packages }}
         run: |
+          git show "$BASE_SHA:pyproject.toml" > "$RUNNER_TEMP/base-pyproject.toml"
           if [ -n "$PACKAGES" ]; then
             read -r -a fixes <<< "$PACKAGES"
           else
-            git show "$BASE_SHA:pyproject.toml" > "$RUNNER_TEMP/base-pyproject.toml"
             mapfile -t fixes < <(python3 -I tools/uv_cooldown.py changed-pins "$RUNNER_TEMP/base-pyproject.toml")
           fi
           if [ "${#fixes[@]}" -eq 0 ]; then echo "no fixed versions to exempt"; exit 0; fi
@@ -95,9 +95,16 @@ jobs:
           uv lock --no-build --check
           files=$(git diff --name-only | sort | tr '\n' ' ')
           if [ -z "$files" ]; then echo "nothing to add"; exit 0; fi
-          test "$files" = "pyproject.toml uv.lock " || { echo "unexpected files: $files"; exit 1; }
-          if python3 -I tools/uv_cooldown.py same-versions <(git show HEAD:uv.lock) uv.lock 2>/dev/null; then
-            echo "the exception changes no locked version, refusing"; exit 1
+          case "$files" in
+            "pyproject.toml " | "pyproject.toml uv.lock ") ;;
+            *) echo "unexpected files: $files"; exit 1 ;;
+          esac
+          if python3 -I tools/uv_cooldown.py same-versions <(git show HEAD:uv.lock) uv.lock \
+            --old-pyproject "$RUNNER_TEMP/base-pyproject.toml" \
+            --new-pyproject pyproject.toml \
+            --build-system-pins "${fixes[@]}" 2>/dev/null; then
+            echo "the exception changes neither a locked version nor a build requirement, refusing"
+            exit 1
           fi
           git diff --stat
           echo "push=true" >> "$GITHUB_OUTPUT"
