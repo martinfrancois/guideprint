@@ -1,7 +1,18 @@
 import pytest
 
 from guideprint.markdown import isolate_image_lines, parse_note, repair_strong
-from guideprint.model import Image, ListBlock, Paragraph, Strong, Text, plain_text
+from guideprint.model import (
+    Code,
+    CodeBlock,
+    Emph,
+    Image,
+    Link,
+    ListBlock,
+    Paragraph,
+    Strong,
+    Text,
+    plain_text,
+)
 
 
 def test_title_comes_from_front_matter() -> None:
@@ -18,6 +29,46 @@ def test_title_falls_back_to_first_heading_then_file_name() -> None:
 def test_image_only_paragraph_becomes_image_block() -> None:
     doc = parse_note("![alt](<./attachments/a b.png>)\n", "f")
     assert doc.blocks == [Image(path="./attachments/a b.png", alt="alt")]
+
+
+def test_multiple_images_in_one_paragraph_become_separate_blocks() -> None:
+    doc = parse_note("![Before](a.png) ![After](b.png)\n", "f")
+    assert doc.blocks == [Image("a.png", "Before"), Image("b.png", "After")]
+
+
+def test_image_inside_link_becomes_alt_text() -> None:
+    doc = parse_note("[![Preview](small.png)](full.png)\n", "f")
+    assert doc.blocks == [Paragraph([Link("full.png", [Text("Preview")])])]
+
+
+def test_image_inside_emphasis_becomes_alt_text() -> None:
+    doc = parse_note("*![Preview](small.png)*\n", "f")
+    assert doc.blocks == [Paragraph([Emph([Text("Preview")])])]
+
+
+@pytest.mark.parametrize(
+    "code",
+    ["```python\nif ready:\n    run()\n```\n", "    if ready:\n        run()\n"],
+    ids=["fenced", "indented"],
+)
+def test_code_block_preserves_relative_indentation(code: str) -> None:
+    doc = parse_note("Example\n\n" + code, "f")
+    assert doc.blocks == [Paragraph([Text("Example")]), CodeBlock("if ready:\n    run()")]
+
+
+def test_inline_code_keeps_literal_asterisks() -> None:
+    doc = parse_note("Type `*name*`\n", "f")
+    assert doc.blocks == [Paragraph([Text("Type "), Code("*name*")])]
+
+
+def test_blockquote_is_unwrapped_into_its_inner_blocks() -> None:
+    doc = parse_note("> First\n>\n> Second\n", "f")
+    assert doc.blocks == [Paragraph([Text("First")]), Paragraph([Text("Second")])]
+
+
+def test_horizontal_rule_is_skipped() -> None:
+    doc = parse_note("Before\n\n---\n\nAfter\n", "f")
+    assert doc.blocks == [Paragraph([Text("Before")]), Paragraph([Text("After")])]
 
 
 def test_bold_with_trailing_space_is_repaired() -> None:

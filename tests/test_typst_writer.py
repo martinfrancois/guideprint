@@ -1,6 +1,9 @@
 from guideprint.model import (
+    Block,
     Code,
+    CodeBlock,
     Document,
+    Emph,
     Heading,
     Image,
     Link,
@@ -13,7 +16,7 @@ from guideprint.model import (
 from guideprint.typst_writer import Figure, MissingFigure, text_run, typst_string, write_document
 
 
-def _write(blocks: list) -> str:  # type: ignore[type-arg]
+def _write(blocks: list[Block], *, digital: bool = False, lang: str | None = None) -> str:
     def resolve(image: Image) -> Figure | MissingFigure:
         if image.path == "missing.png":
             return MissingFigure("missing.png")
@@ -30,7 +33,8 @@ def _write(blocks: list) -> str:  # type: ignore[type-arg]
         font="Inter",
         font_size_pt=12,
         max_image_height_mm=170,
-        lang=None,
+        lang=lang,
+        digital=digital,
     )
 
 
@@ -39,12 +43,44 @@ def test_text_is_a_string_expression_so_markup_never_applies() -> None:
     assert typst_string("line\nbreak") == '"line\\nbreak"'
 
 
+def test_digital_document_sets_language_and_layout_in_header() -> None:
+    out = _write([], digital=True, lang="de")
+    assert '  lang: "de",' in out
+    assert "  digital: true," in out
+
+
+def test_code_block_preserves_quotes_and_line_breaks() -> None:
+    out = _write([CodeBlock('print("one")\nprint("two")')])
+    assert r'#raw(block: true, "print(\"one\")\nprint(\"two\")")' in out
+
+
+def test_emphasis_preserves_inline_content() -> None:
+    out = _write([Paragraph([Emph([Text("Run "), Code("setup")])])])
+    assert '#emph[#"Run "#raw("setup")]' in out
+
+
+def test_standalone_picture_is_kept_together() -> None:
+    out = _write([Image("photo.jpg")])
+    assert '#keep[\n#fig("attachments/photo.jpg", 33.50mm, 2.8000, 170.00mm)\n]' in out
+
+
 def test_caption_and_picture_are_one_unbreakable_group() -> None:
     out = _write([Paragraph([Text("Open the cover:")]), Image("photo.jpg")])
     expected = (
         '#keep[\n#"Open the cover:"\n\n#fig("attachments/photo.jpg", 33.50mm, 2.8000, 170.00mm)\n]'
     )
     assert expected in out
+
+
+def test_one_caption_keeps_both_pictures_in_order() -> None:
+    out = _write([Paragraph([Text("Compare:")]), Image("before.png"), Image("after.png")])
+    expected = (
+        '#keep[\n#"Compare:"\n\n'
+        '#fig("attachments/before.png", 33.50mm, 2.8000, 170.00mm)\n\n'
+        '#fig("attachments/after.png", 33.50mm, 2.8000, 170.00mm)\n]'
+    )
+    assert expected in out
+    assert out.count("#keep[") == 1
 
 
 def test_unknown_image_size_is_left_to_typst() -> None:
