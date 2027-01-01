@@ -452,6 +452,19 @@ def test_cli_rejects_unknown_input(tmp_path: Path) -> None:
     assert main([str(bogus)]) == 2
 
 
+@pytest.mark.parametrize(
+    ("name", "message"), [("missing.md", "not found"), ("broken.zip", "invalid zip archive")]
+)
+def test_cli_reports_unreadable_export(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], name: str, message: str
+) -> None:
+    source = tmp_path / name
+    if name == "broken.zip":
+        source.write_bytes(b"PK\x03\x04")
+    assert main([str(source)]) == 2
+    assert capsys.readouterr().err == f"{source}: {message}\n"
+
+
 def test_slugify() -> None:
     assert slugify("Range guide 2021") == "Range-guide-2021"
     assert slugify("  ///  ") == "note"

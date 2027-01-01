@@ -21,14 +21,22 @@ class Note:
 
 
 def load_export(source: Path, workdir: Path) -> list[Note]:
+    if not source.exists():
+        raise ValueError(f"{source}: not found")
     if source.is_dir():
         return _notes_under(source)
     if source.suffix.lower() == ".md":
         return [Note(source)]
+    invalid_zip = f"{source}: invalid zip archive"
     if zipfile.is_zipfile(source):
         target = workdir / "export"
-        _extract(source, target)
+        try:
+            _extract(source, target)
+        except zipfile.BadZipFile as error:
+            raise ValueError(invalid_zip) from error
         return _notes_under(target)
+    if source.suffix.lower() == ".zip":
+        raise ValueError(invalid_zip)
     raise ValueError(f"{source}: not a zip, a directory or a markdown file")
 
 
