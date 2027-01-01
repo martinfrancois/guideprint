@@ -178,11 +178,12 @@ def test_same_versions_cli_exit_codes_and_output(
 
 
 @pytest.mark.parametrize(
-    ("old_pin", "new_pin", "requested", "expected"),
+    ("old_pin", "new_pin", "requested", "exempted", "expected"),
     [
-        ("1.32.0", "1.33.0", "hatchling==1.33.0", 1),
-        ("1.32.0", "1.33.0", "setuptools==80.0.0", 0),
-        ("1.33.0", "1.33.0", "hatchling==1.33.0", 0),
+        ("1.32.0", "1.33.0", ["hatchling==1.33.0"], "hatchling", 1),
+        ("1.32.0", "1.33.0", ["setuptools==80.0.0"], "setuptools", 0),
+        ("1.33.0", "1.33.0", ["hatchling==1.33.0"], "hatchling", 0),
+        ("1.32.0", "1.33.0", ["hatchling==1.33.0", "setuptools==80.0.0"], "setuptools", 0),
     ],
 )
 def test_same_versions_cli_checks_requested_build_system_pin(
@@ -190,7 +191,8 @@ def test_same_versions_cli_checks_requested_build_system_pin(
     capsys: pytest.CaptureFixture[str],
     old_pin: str,
     new_pin: str,
-    requested: str,
+    requested: list[str],
+    exempted: str,
     expected: int,
 ) -> None:
     old_lock = tmp_path / "old.lock"
@@ -200,11 +202,14 @@ def test_same_versions_cli_checks_requested_build_system_pin(
     lock = '[[package]]\nname = "ruff"\nversion = "0.16.10"\n'
     old_lock.write_text(lock, encoding="utf-8")
     new_lock.write_text(lock, encoding="utf-8")
+    base = BASE + f'\n[build-system]\nrequires = ["hatchling=={old_pin}"]\n'
     old_project.write_text(
-        BASE + f'\n[build-system]\nrequires = ["hatchling=={old_pin}"]\n', encoding="utf-8"
+        uc.add_entries(base, {"hatchling": ("2026-10-01T00:00:00Z", "older fix")}),
+        encoding="utf-8",
     )
+    head = BASE + f'\n[build-system]\nrequires = ["hatchling=={new_pin}"]\n'
     new_project.write_text(
-        BASE + f'\n[build-system]\nrequires = ["hatchling=={new_pin}"]\n', encoding="utf-8"
+        uc.add_entries(head, {exempted: ("2026-10-09T19:47:30Z", "test")}), encoding="utf-8"
     )
 
     assert (
@@ -218,7 +223,7 @@ def test_same_versions_cli_checks_requested_build_system_pin(
                 "--new-pyproject",
                 str(new_project),
                 "--build-system-pins",
-                requested,
+                *requested,
             ]
         )
         == expected

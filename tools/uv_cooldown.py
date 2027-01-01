@@ -370,12 +370,17 @@ def main(argv: list[str] | None = None) -> int:
             old_project = tomllib.loads(args.old_pyproject.read_text(encoding="utf-8"))
             new_project = tomllib.loads(args.new_pyproject.read_text(encoding="utf-8"))
             build_changes = changed_build_pins(old_project, new_project)
+            old_entries, new_entries = entries(old_project), entries(new_project)
             requested = set()
             for requirement in args.build_system_pins:
                 name, _, version = requirement.partition("==")
                 requested.add((normalize(name), version))
+            # `exempt` skips versions that are old enough, so a pin counts only with its new entry.
             matching = sorted(
-                (name, version) for name, version in requested if build_changes.get(name) == version
+                (name, version)
+                for name, version in requested
+                if build_changes.get(name) == version
+                and new_entries.get(name) not in (None, old_entries.get(name))
             )
             if matching:
                 print(f"build requirements changed: {matching}", file=sys.stderr)
