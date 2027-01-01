@@ -32,6 +32,7 @@ DEFAULT_DPI = 96.0
 # JPEGs without a real density carry values like 1 or 72 in the JFIF header.
 MIN_TRUSTED_DPI = 100.0
 TYPST_IMAGE_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp"})
+_PNG_MAX_DENSITY = 2**32 - 1
 _PNG_MODES = frozenset({"1", "L", "LA", "P", "RGB", "RGBA", "I;16", "I;16B"})
 
 _SCALE_SUFFIX = re.compile(r"@([1-9]\d*)x(?=\.[^.]+$)")
@@ -98,7 +99,9 @@ def _savable_dpi(raw: object) -> tuple[float, float] | None:
     """Density Pillow can write into a PNG, or ``None`` to save without one.
 
     A TIFF with ``0/0`` resolution tags reads as ``(nan, nan)``, and passing
-    that to ``png.save()`` raises ``ValueError`` instead of converting.
+    that to ``png.save()`` raises ``ValueError`` instead of converting. PNG
+    stores dots per metre in 32 bits, so a density above that raises
+    ``OverflowError``.
     """
     if not isinstance(raw, tuple) or len(raw) < 2:
         return None
@@ -106,9 +109,15 @@ def _savable_dpi(raw: object) -> tuple[float, float] | None:
         x_dpi, y_dpi = float(raw[0]), float(raw[1])
     except (TypeError, ValueError, ZeroDivisionError):
         return None
-    if math.isfinite(x_dpi) and math.isfinite(y_dpi) and x_dpi > 0 and y_dpi > 0:
-        return (x_dpi, y_dpi)
-    return None
+    for dpi in (x_dpi, y_dpi):
+        if not math.isfinite(dpi) or dpi <= 0 or _png_dots_per_metre(dpi) > _PNG_MAX_DENSITY:
+            return None
+    return (x_dpi, y_dpi)
+
+
+def _png_dots_per_metre(dpi: float) -> int:
+    """The value Pillow writes into the pHYs chunk."""
+    return int(dpi / 0.0254 + 0.5)
 
 
 def name_scale(name: str) -> float:

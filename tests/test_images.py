@@ -186,6 +186,8 @@ def test_cmyk_tiff_is_converted_to_rgb_png_with_dpi(tmp_path: Path) -> None:
     [
         (IFDRational(0, 0), IFDRational(0, 0)),
         (IFDRational(0, 0), IFDRational(96, 1)),
+        (IFDRational(4294967295, 1), IFDRational(4294967295, 1)),
+        (IFDRational(96, 1), IFDRational(4294967295, 1)),
     ],
 )
 def test_tiff_with_unusable_resolution_is_converted_without_density(
