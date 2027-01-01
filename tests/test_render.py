@@ -213,6 +213,15 @@ def test_hand_broken_lines_copy_out_one_per_line(tmp_path: Path) -> None:
     assert lines == ['• setx A "1"', long, 'setx B "2"']
 
 
+def test_zero_width_hand_broken_line_still_builds(tmp_path: Path) -> None:
+    """An empty link measures 0pt wide; scaling that line to the column must not
+    divide by zero."""
+    markdown = "# Guide\n\n[](https://example.com)  \nsecond line\n"
+    note = write_note(tmp_path / "note", markdown, {})
+    pdf = render_note(Note(note), tmp_path / "out.pdf", RenderOptions(), build_dir=tmp_path / "b")
+    assert "second line" in _page_texts(pdf)[0]
+
+
 def test_hand_broken_lines_are_separate_paragraphs_in_the_tag_tree(tmp_path: Path) -> None:
     """Adobe Reader copies by structure tags: lines inside one paragraph tag
     come out as one line, so each hand-broken line needs a tag of its own."""

@@ -114,7 +114,7 @@
 #let lines(..items) = layout(size => {
   for line in items.pos() {
     let natural = measure(line).width
-    let scale = calc.min(1, size.width / natural)
+    let scale = if natural > 0pt { calc.min(1, size.width / natural) } else { 1 }
     let sized = if scale >= min-line-scale { text(size: scale * 1em, line) } else { line }
     par(spacing: 0.35em, sized)
   }
