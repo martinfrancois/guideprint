@@ -94,6 +94,23 @@ def _trusted_dpi(raw: object) -> float | None:
     return round(value, 1) if math.isfinite(value) and value >= MIN_TRUSTED_DPI else None
 
 
+def _savable_dpi(raw: object) -> tuple[float, float] | None:
+    """Density Pillow can write into a PNG, or ``None`` to save without one.
+
+    A TIFF with ``0/0`` resolution tags reads as ``(nan, nan)``, and passing
+    that to ``png.save()`` raises ``ValueError`` instead of converting.
+    """
+    if not isinstance(raw, tuple) or len(raw) < 2:
+        return None
+    try:
+        x_dpi, y_dpi = float(raw[0]), float(raw[1])
+    except (TypeError, ValueError, ZeroDivisionError):
+        return None
+    if math.isfinite(x_dpi) and math.isfinite(y_dpi) and x_dpi > 0 and y_dpi > 0:
+        return (x_dpi, y_dpi)
+    return None
+
+
 def name_scale(name: str) -> float:
     """``shot@2x.png`` was captured at twice the logical resolution."""
     match = _SCALE_SUFFIX.search(name)
@@ -164,7 +181,7 @@ def ensure_typst_readable(source: Path, target: Path) -> Path:
     try:
         with Image.open(source) as stored:
             stored.load()
-            dpi = stored.info.get("dpi")
+            dpi = _savable_dpi(stored.info.get("dpi"))
             im = _as_typst_displays(stored)
             if im.mode == "La":
                 # Pillow needs to undo premultiplied grayscale alpha before writing PNG.
@@ -173,7 +190,10 @@ def ensure_typst_readable(source: Path, target: Path) -> Path:
                 png = im
             else:
                 png = im.convert("RGBA" if im.has_transparency_data else "RGB")
-            png.save(converted, format="PNG", dpi=dpi)
+            if dpi is None:
+                png.save(converted, format="PNG")
+            else:
+                png.save(converted, format="PNG", dpi=dpi)
     except (UnidentifiedImageError, OSError):
         log.warning("cannot decode %s, copying as-is", source.name)
         target.write_bytes(source.read_bytes())

@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 from PIL import ExifTags, Image, PngImagePlugin
-from PIL.TiffImagePlugin import IFDRational
+from PIL.TiffImagePlugin import IFDRational, ImageFileDirectory_v2
 
 from guideprint.images import (
     ImageInfo,
@@ -179,6 +179,40 @@ def test_cmyk_tiff_is_converted_to_rgb_png_with_dpi(tmp_path: Path) -> None:
     with Image.open(written) as image:
         assert image.mode == "RGB"
         assert image.getpixel((0, 0)) == (255, 0, 0)
+
+
+@pytest.mark.parametrize(
+    ("x_resolution", "y_resolution"),
+    [
+        (IFDRational(0, 0), IFDRational(0, 0)),
+        (IFDRational(0, 0), IFDRational(96, 1)),
+    ],
+)
+def test_tiff_with_unusable_resolution_is_converted_without_density(
+    tmp_path: Path, x_resolution: IFDRational, y_resolution: IFDRational
+) -> None:
+    source = tmp_path / "shot.tif"
+    tags = ImageFileDirectory_v2()
+    tags[282] = x_resolution  # XResolution
+    tags[283] = y_resolution  # YResolution
+    tags[296] = 2  # inches
+    Image.new("RGB", (40, 20)).save(source, tiffinfo=tags)
+    written = ensure_typst_readable(source, tmp_path / "out" / "shot.tif")
+    assert written.suffix == ".png"
+    with Image.open(written) as image:
+        assert image.size == (40, 20)
+        assert "dpi" not in image.info
+
+
+def test_tiff_with_valid_resolution_keeps_its_density(tmp_path: Path) -> None:
+    source = tmp_path / "shot.tif"
+    tags = ImageFileDirectory_v2()
+    tags[282] = tags[283] = IFDRational(96, 1)
+    tags[296] = 2  # inches
+    Image.new("RGB", (40, 20)).save(source, tiffinfo=tags)
+    written = ensure_typst_readable(source, tmp_path / "out" / "shot.tif")
+    with Image.open(written) as image:
+        assert image.info["dpi"] == pytest.approx((96.0, 96.0), abs=0.1)
 
 
 def test_grayscale_tiff_keeps_16_bit_samples(tmp_path: Path) -> None:
