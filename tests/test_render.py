@@ -1,3 +1,5 @@
+import subprocess
+import sys
 from itertools import pairwise
 from pathlib import Path
 
@@ -375,6 +377,73 @@ def test_cli_writes_one_pdf_per_note_into_a_directory(tmp_path: Path) -> None:
         "Second-note-digital.pdf",
         "Second-note-print.pdf",
     ]
+
+
+def test_cli_selects_one_note_by_title_for_digital_output(tmp_path: Path) -> None:
+    export = tmp_path / "export"
+    write_note(export / "a", "# Field guide draft\n\nOld instructions\n", {})
+    write_note(export / "b", "# Field guide\n\nNew instructions\n", {})
+    out = tmp_path / "pdfs"
+    args = [str(export), "--note", "Field guide", "--variant", "digital", "-o", str(out)]
+    assert main(args) == 0
+    pdf = out / "Field-guide-digital.pdf"
+    assert list(out.iterdir()) == [pdf]
+    with pymupdf.open(pdf) as doc:
+        assert "New instructions" in doc[0].get_text()
+        assert round(doc[0].rect.height / PT_PER_MM) < 297, "short digital page, not A4"
+
+
+def test_cli_reports_no_matching_note(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    export = tmp_path / "export"
+    write_note(export, "# Guide\n\nText\n", {})
+    out = tmp_path / "pdfs"
+    assert main([str(export), "--note", "Missing", "-o", str(out)]) == 2
+    captured = capsys.readouterr()
+    assert captured.err == "no note titled 'Missing'\n"
+    assert not captured.out
+    assert not list(out.glob("*.pdf"))
+
+
+@pytest.mark.parametrize("multiple", [False, True])
+def test_cli_keeps_print_sources_and_attachments(tmp_path: Path, multiple: bool) -> None:
+    export = tmp_path / "export"
+    build = tmp_path / "build"
+    notes = ["First note", "Second note"] if multiple else ["First note"]
+    for i, title in enumerate(notes):
+        write_note(
+            export / title,
+            f"# {title}\n\n![shot](<./attachments/shot.png>)\n",
+            {"shot.png": synthetic_screenshot(width=400 + i)},
+        )
+    args = [str(export), "-o", str(tmp_path / "pdfs"), "--keep-build", str(build)]
+    assert main([*args, "--variant", "print"]) == 0
+    image = Path("attachments/shot.png")
+    for title in notes:
+        root = build / slugify(title) if multiple else build
+        kept = root / "print"
+        assert title in (kept / "main.typ").read_text(encoding="utf-8")
+        assert (kept / "template.typ").stat().st_size > 0
+        assert (kept / image).read_bytes() == (export / title / image).read_bytes()
+
+
+@pytest.mark.parametrize("flags", [[], ["-v"], ["--verbose"]])
+def test_cli_single_markdown_file_and_verbose_sizing(tmp_path: Path, flags: list[str]) -> None:
+    note = write_note(
+        tmp_path / "note",
+        "# Guide\n\n![shot](<./attachments/shot.png>)\n",
+        {"shot.png": synthetic_screenshot()},
+    )
+    (note.parent / "other.md").write_text("# Other\n", encoding="utf-8")
+    # Pytest configures the root logger, so exercise the CLI's logging in a fresh process.
+    result = subprocess.run(
+        [sys.executable, "-m", "guideprint.cli", str(note), *flags, "--variant", "print"],
+        cwd=tmp_path,
+        capture_output=True,
+        check=True,
+        timeout=30,
+    )
+    assert (b"shot.png: 400x300 px" in result.stderr) == bool(flags)
+    assert list(tmp_path.glob("*.pdf")) == [tmp_path / "Guide-print.pdf"]
 
 
 def test_cli_keeps_both_variants_and_sources_for_colliding_titles(tmp_path: Path) -> None:
