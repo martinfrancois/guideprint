@@ -1,9 +1,11 @@
+from functools import partial
 from itertools import pairwise
 from pathlib import Path
 
 import pikepdf
 import pymupdf
 import pytest
+import typst
 from PIL import ExifTags, Image
 
 from guideprint.cli import main, slugify
@@ -281,6 +283,24 @@ def test_non_ascii_text_survives_to_the_pdf(tmp_path: Path) -> None:
     note = write_note(tmp_path / "note", f"# Guide\n\n{sample}\n", {})
     pdf = render_note(Note(note), tmp_path / "out.pdf", RenderOptions(), build_dir=tmp_path / "b")
     assert sample in _page_texts(pdf)[0]
+
+
+def test_bundled_inter_italics(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # An installed copy of Inter must not mask a missing face in the package.
+    monkeypatch.setattr(typst, "compile", partial(typst.compile, ignore_system_fonts=True))
+    note = write_note(tmp_path / "note", "# Guide\n\n*Italic*\n\n***Bold italic***\n", {})
+    pdf = render_note(Note(note), tmp_path / "out.pdf", RenderOptions(), build_dir=tmp_path / "b")
+    with pymupdf.open(pdf) as doc:
+        spans = {
+            span["text"]: span
+            for block in doc[0].get_text("dict")["blocks"]
+            for line in block["lines"]
+            for span in line["spans"]
+        }
+    assert spans["Italic"]["font"] == "Inter-Italic"
+    assert spans["Bold italic"]["font"] == "Inter-BoldItalic"
+    for text in ("Italic", "Bold italic"):
+        assert spans[text]["flags"] & pymupdf.TEXT_FONT_ITALIC
 
 
 def test_missing_attachment_still_builds(tmp_path: Path) -> None:
