@@ -245,6 +245,22 @@ def _struct_nodes(node: pikepdf.Dictionary) -> list[pikepdf.Dictionary]:
     return out
 
 
+def test_lang_option_sets_the_language_of_the_text(tmp_path: Path) -> None:
+    """The language must reach the body text, not only the document catalog:
+    Typst tags any text whose language differs from the document's with its own
+    /Lang, so text left at the default "en" shows up there when --lang is "de"."""
+    note = write_note(tmp_path / "note", "# Guide\n\nHello world.\n", {})
+    pdf = render_note(
+        Note(note), tmp_path / "out.pdf", RenderOptions(lang="de"), build_dir=tmp_path / "b"
+    )
+    with pikepdf.open(pdf) as doc:
+        assert str(doc.Root.get("/Lang")) == "de"
+        root = doc.Root.StructTreeRoot
+        assert isinstance(root, pikepdf.Dictionary)
+        tagged = {str(n["/Lang"]) for n in _struct_nodes(root) if "/Lang" in n}
+    assert tagged <= {"de"}
+
+
 def test_path_moves_to_the_next_line_whole_but_an_overlong_one_still_wraps(tmp_path: Path) -> None:
     path = "C:\\Dropbox\\Club 2021\\Data\\20210821.csv"
     overlong = "C:\\" + "\\".join(f"Folder {n:02d}" for n in range(30)) + "\\file.csv"

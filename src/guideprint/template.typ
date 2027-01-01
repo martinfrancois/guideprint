@@ -26,9 +26,7 @@
   // Contextual alternates off: Inter would otherwise draw "=>" and "->" as
   // arrows, and a guide has to show what the reader will type.
   set text(font: font, size: font-size, hyphenate: false, features: (calt: 0))
-  if lang != none {
-    set text(lang: lang)
-  }
+  set text(lang: lang) if lang != none
   set smartquote(enabled: false)
   set par(leading: 0.5em, spacing: 0.65em)
   // Absolute sizes: Typst's own heading rule already scales by level, and an
