@@ -48,7 +48,7 @@ jobs:
         run: >-
           pnpm dlx --allow-build=re2 --allow-build=core-js-pure
           --allow-build=dtrace-provider --allow-build=protobufjs
-          --package renovate@45.53.0 renovate-config-validator --strict --no-global
+          --package renovate@45.54.4 renovate-config-validator --strict --no-global
           renovate.json
       - run: uv sync --locked
       - run: uv run ruff check .
