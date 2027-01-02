@@ -33,7 +33,7 @@ dev = [
   "pymupdf==2.3",
   "pytest==9.2.0",
   "ruff==0.17.8",
-  "types-pyyaml==6.0.12.20261223",
+  "types-pyyaml==6.0.12.20261226",
 ]
 
 [build-system]
